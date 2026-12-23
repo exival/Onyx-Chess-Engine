@@ -21,10 +21,4 @@
 	  </Content>
   </ItemGroup>
 
-  <ItemGroup>
-    <None Update="book.bin">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
-  </ItemGroup>
-
 </Project>
