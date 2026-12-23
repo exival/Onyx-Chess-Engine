@@ -1,0 +1,11 @@
+# Onyx-Chess-Engine
+
+**Onyx** is a small Chess Engine made by a beginner so don't be to scared when looking at the code, tho is you really have nothing else to put your hand on, I would be happy to share it with other. I'm also planning on making it better overtime.
+
+### Current Functionalities
+* BitBoard representation
+* Quiescence search
+* Move ordering (considering captures, promotion and check)
+* Evaluation based on square table with interpolation
+* Transposition Table using Zobrist hashing
+* Opening Book Move
