@@ -95,7 +95,7 @@ internal class Game
                     int depthReached = detailedMove.depthReached;
                     int selectiveDepth = detailedMove.selectiveDepth;
 
-                    board.eval = eval;
+                    //board.eval = eval;
                     board.depthReached = depthReached;
 
                     if (!computerMove.Equals(default(Move)))
@@ -272,7 +272,7 @@ internal class Game
         public float eval = 0;
         public int depthReached = 0;
         public bool whiteBot = true;
-        //Precomputed movesb
+        //Precomputed moves
         public static readonly ulong[] KNIGHT_MOVES = {
             0x0000000000020400UL,
             0x0000000000050800UL,
