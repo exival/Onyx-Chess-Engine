@@ -22,7 +22,7 @@ internal class Engine_1_1
     public static int transpositionCount = 0;
     public static int depthReached = 0;
     public static int selectiveDepth = 0;
-    private static readonly TranspositionTable_1_1 table = new();
+    public static readonly TranspositionTable_1_1 table = new();
     private static readonly Stopwatch clock = new();
     private static long timeLimit;
 
@@ -198,6 +198,11 @@ internal class Engine_1_1
         94, 281, 297, 512, 936, 0
     };
 
+    private static readonly int[] passPawnBonuses =
+    {
+        0, 90, 60, 40, 25, 15, 15
+    };
+
     public static float InterpolateTableSquare(int squareA, int squareB, float endgameWeight)
     {
         return (squareA * (1f - endgameWeight)) + (squareB * endgameWeight);
@@ -241,19 +246,19 @@ internal class Engine_1_1
         //Calculate how close the position is to an endgame
         float endgameWeight = CalculateEndgameWeight(board);
 
-        float whiteEval = CountMaterial(1, board, endgameWeight);
-        float blackEval = CountMaterial(0, board, endgameWeight);
+        float whiteEval = CountMaterial(1, board, endgameWeight) + EvaluatePassPawns(board, true);
+        float blackEval = CountMaterial(0, board, endgameWeight) + EvaluatePassPawns(board, false); ;
 
         float evaluation = whiteEval - blackEval;
 
         int whiteKingSquare = BitOperations.TrailingZeroCount(board.WK);
         int blackKingSquare = BitOperations.TrailingZeroCount(board.BK);
 
-        if (evaluation >= 200)
+        if (evaluation >= 200) //End game treashold
         {
             evaluation += ForceKingToCornerEndgameEval(whiteKingSquare, blackKingSquare, endgameWeight);
         }
-        else if (evaluation <= -200)
+        else if (evaluation <= -200) //End game treashold
         {
             evaluation -= ForceKingToCornerEndgameEval(blackKingSquare, whiteKingSquare, endgameWeight);
         }
@@ -279,9 +284,9 @@ internal class Engine_1_1
             return SearchAllCapturesAndCheck(alpha, beta, board, ply);
         }
 
+        // Priorize the previous search best move
         ulong key = Zobrist_1_1.Key(board);
         Move tableMove = default;
-
         if (table.TryGet(key, out TTEntry_1_1 entry))
         {
             transpositionCount++;
@@ -322,6 +327,8 @@ internal class Engine_1_1
         List<Move> orderedMoves = OrderMoves(moves, board, tableMove);
 
         Bound_1_1 bound = Bound_1_1.Upper;
+
+        float bestScore = -INFINITY;
         Move bestMove = default;
 
         foreach (Move move in orderedMoves)
@@ -349,11 +356,16 @@ internal class Engine_1_1
                 return beta;
             }
 
+            if (evaluation > bestScore)
+            {
+                bestScore = evaluation;
+                bestMove = move;
+            }
+
             if (evaluation > alpha)
             {
                 alpha = evaluation;
                 bound = Bound_1_1.Exact;
-                bestMove = move;
             }
         }
 
@@ -361,7 +373,7 @@ internal class Engine_1_1
         return alpha;
     }
 
-    public static float SearchAllCapturesAndCheck(float alpha, float beta, Board board, int ply, int checksRemaining = 2)
+    public static float SearchAllCapturesAndCheck(float alpha, float beta, Board board, int ply, int checksRemaining = 2) //May have to increase to 16
     {
         CheckTime();
         selectiveDepth = Math.Max(selectiveDepth, ply);
@@ -671,25 +683,31 @@ internal class Engine_1_1
 
     public static int ForceKingToCornerEndgameEval(int friendlyKingSquare, int opponentKingSquare, float endgameWeight)
     {
-        int evaluation = 0;
+        int friendlyFile = friendlyKingSquare & 7;
+        int friendlyRank = friendlyKingSquare >> 3;
 
-        int opponentKingRank = opponentKingSquare % 8;
-        int opponentKingFile = opponentKingSquare / 8;
+        int opponentFile = opponentKingSquare & 7;
+        int opponentRank = opponentKingSquare >> 3;
 
-        int opponentKingDstToCentreFile = Math.Max(3 - opponentKingFile, opponentKingFile - 4);
-        int opponentKingDstToCentreRank = Math.Max(3 - opponentKingRank, opponentKingRank - 4);
-        int oppenentKingDstToCentre = opponentKingDstToCentreFile + opponentKingDstToCentreRank;
-        evaluation += oppenentKingDstToCentre;
+        // Distance between kings, measured in king moves.
+        int kingDistance = Math.Max(
+            Math.Abs(friendlyFile - opponentFile),
+            Math.Abs(friendlyRank - opponentRank)
+        );
 
-        int friendlyKingRank = friendlyKingSquare % 8;
-        int friendlyKingFile = friendlyKingSquare / 8;
+        // Reward bringing our king closer.
+        int kingProximityBonus = 7 - kingDistance;
 
-        int dstBetweenKingFile = Math.Abs(friendlyKingFile - opponentKingFile);
-        int dstBetweenKingRank = Math.Abs(friendlyKingRank - opponentKingRank);
-        int dstBetweenKings = dstBetweenKingFile + dstBetweenKingRank;
-        evaluation += 14 - dstBetweenKings;
+        // Reward pushing the opponent's king towards the edge.
+        int opponentDistanceFromCentre =
+            Math.Max(3 - opponentFile, opponentFile - 4) +
+            Math.Max(3 - opponentRank, opponentRank - 4);
 
-        return (int)(evaluation * 10 * endgameWeight);
+        int evaluation =
+            kingProximityBonus * 10 +
+            opponentDistanceFromCentre * 10;
+
+        return (int)(evaluation * endgameWeight);
     }
 
     public static DetailedMove ChooseComputerMove(Board board, int milliseconds)
@@ -718,7 +736,7 @@ internal class Engine_1_1
         if (moves.Count == 0)
             return default;
 
-        table.Clear();
+        table.NewSearch();
 
         Move bestMove = default;
 
@@ -770,6 +788,57 @@ internal class Engine_1_1
 
         clock.Stop();
         return new DetailedMove(bestMove, checkBoard, clock.ElapsedMilliseconds, bestScore, transpositionCount, depthReached, selectiveDepth);
+    }
+
+    public static ulong PassPawnMask(int squareIndex, bool pawnColor)
+    {
+        ulong fileA = 0x_0101_0101_0101_0101;
+        int fileIndex = squareIndex % 8;
+        ulong fileMask = fileA << fileIndex;
+        ulong fileMaskLeft = fileA << Math.Max(fileIndex - 1, 0);
+        ulong fileMaskRight = fileA << Math.Min(fileIndex + 1, 7);
+        ulong tripleFileMask = fileMask | fileMaskLeft | fileMaskRight;
+
+        int rankIndex = squareIndex / 8;
+
+        ulong forwardMask = 0UL;
+        if (pawnColor)
+        {
+            forwardMask = ulong.MaxValue << 8 * (rankIndex + 1);
+        } 
+        else
+        {
+            forwardMask = ulong.MaxValue >> 8 * (rankIndex + 1);
+        }
+
+        return tripleFileMask & forwardMask;
+    }
+
+    public static int EvaluatePassPawns(Board board, bool isWhite)
+    {
+        ulong myPawnsBitBoard = isWhite ? board.WP : board.BP;
+        ulong enemyPawnsBitBoard = !isWhite ? board.WP : board.BP;
+        int bonus = 0;
+
+        while (myPawnsBitBoard != 0)
+        {
+            int pawnSquare = BitOperations.TrailingZeroCount(myPawnsBitBoard); //Store the lowest bit position
+            myPawnsBitBoard &= myPawnsBitBoard - 1; //Remove the now stored bit
+
+            ulong passedPawnMask = PassPawnMask(pawnSquare, isWhite);
+            bool isPassedPawn = (enemyPawnsBitBoard & passedPawnMask) == 0;
+
+            if (isPassedPawn)
+            {
+                int rank = pawnSquare / 8;
+                int numSquareFromPromotion = isWhite ? 7 - rank : rank;
+                bonus += passPawnBonuses[numSquareFromPromotion];
+            }
+
+        
+        }
+
+        return bonus;
     }
 }
 
@@ -842,30 +911,80 @@ internal struct TTEntry_1_1
     public float Score;
     public Bound_1_1 Bound;
     public Move BestMove;
+    public uint Generation;
 }
 
 internal class TranspositionTable_1_1
 {
     private const int SIZE = 1 << 20;
     private readonly TTEntry_1_1[] entries = new TTEntry_1_1[SIZE];
+    private uint generation;
+    public void NewSearch()
+    {
+        unchecked
+        {
+            generation++;
 
-    public void Clear() => Array.Clear(entries);
+            //Avoid using zero which identifies an empty square
+            if (generation == 0)
+            {
+                Array.Clear(entries);
+                generation = 1;
+            }
+
+        }
+    }
+
+    public void Clear()
+    {
+        Array.Clear(entries);
+        generation = 0;
+    }
 
     public bool TryGet(ulong key, out TTEntry_1_1 entry)
     {
-        entry = entries[key & (SIZE - 1)];
-        return entry.Key == key;
+        int index = (int)(key & (SIZE - 1));
+        entry = entries[index];
+        return entry.Generation != 0 && entry.Key == key;
     }
 
     public void Store(ulong key, int depth, float score,  Bound_1_1 bound, Move bestMove)
     {
-        entries[key & (SIZE - 1)] = new TTEntry_1_1
+        int index = (int)(key & (SIZE - 1));
+
+        ref TTEntry_1_1 old = ref entries[index];
+
+        bool occupied = old.Generation != 0;
+        bool sameKey = occupied && old.Key == key;
+
+        bool replace;
+
+        if (!occupied)
+        {
+            replace = true;
+        }
+        else if (sameKey)
+        {
+            replace = old.Generation != generation || depth >= old.Depth || bound == Bound_1_1.Exact;
+        }
+        else
+        {
+            replace = old.Generation != generation || depth >= old.Depth;
+        }
+
+        if (!replace)
+        {
+            return;
+        }
+
+        entries[index] = new TTEntry_1_1
         {
             Key = key,
             Depth = depth,
             Score = score,
             Bound = bound,
-            BestMove = bestMove
+            BestMove = bestMove,
+            Generation = generation
         };
     }
 }

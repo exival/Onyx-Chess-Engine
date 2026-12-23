@@ -22,7 +22,7 @@ internal class Engine_1_0
     public static int transpositionCount = 0;
     public static int depthReached = 0;
     public static int selectiveDepth = 0;
-    private static readonly TranspositionTable_1_0 table = new();
+    public static readonly TranspositionTable_1_0 table = new();
     private static readonly Stopwatch clock = new();
     private static long timeLimit;
 

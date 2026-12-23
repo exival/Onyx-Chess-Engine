@@ -27,6 +27,9 @@ internal class Game
 
         Info info = new Info();
 
+        
+        //board.LoadPositionFromFen("8/3K4/4P3/8/8/8/6k1/7q w - - 0 1");
+
         List<List<Move>> moves = board.GenerateLegalMoves(board);
 
         List<Move> captures = moves[0];
@@ -197,6 +200,8 @@ internal class Game
                     board.enPassantTarget = -1;
                     board.fullmoveNumber = 1;
                     board.needUpdate = false;
+
+                    Engine_1_1.table.Clear();
 
                     moves = board.GenerateLegalMoves(board);
                     captures = moves[0];
@@ -868,7 +873,6 @@ internal class Game
             int rankIndex = rank - '1';
             return rankIndex * 8 + fileIndex;
         }
-
         public int GetPiece(int square)
         {
             ulong mask = 1UL << square;
@@ -889,7 +893,6 @@ internal class Game
 
             return 0;
         }
-
         public void SetPiece (int square, int piece) 
         {
             ulong bitboardPos = 1UL << square;
@@ -930,7 +933,6 @@ internal class Game
 
             }
         }
-
         public void MovePiece(int from, int to, MoveFlag flag = MoveFlag.Normal)
         {
             if (from >= 0 && to >= 0 && from != to)
@@ -948,7 +950,6 @@ internal class Game
             }
             //Console.WriteLine("================");
         }
-
         public void MakeMove(Move move)
         {
             whiteTurn = !whiteTurn;
@@ -1072,7 +1073,6 @@ internal class Game
                     break;
             }
         }
-
         public void UnmakeMove(UndoMoveInfo oldBoard)
         {
             WP = oldBoard.WP;
@@ -1100,7 +1100,6 @@ internal class Game
                 hashHistory.RemoveAt(hashHistory.Count - 1);
             }
         }
-
         public ulong GetSlidingAttacks(int square, int[] directions, ulong occupied)
         {
             ulong moves = 0;
@@ -1198,7 +1197,6 @@ internal class Game
 
             return [legalCaptures, legalQuiet];
         }
-        
         public List<List<Move>> GeneratePseudoLegalMoves()
         {
             List<Move> captures = new();
@@ -1214,7 +1212,6 @@ internal class Game
 
             return [captures, quietMoves];
         }
-        
         public void GeneratePawnMoves(List<Move> captures, List<Move> quietMoves, bool whiteMove)
         {
             ulong pawns = whiteMove ? WP : BP; //Store the current player king bitboard
@@ -1279,7 +1276,6 @@ internal class Game
                 }
             }
         }
-
         private bool CanCastleThrough(int from, int transit, int to, bool whiteKing)
         {
             int kingPiece = whiteKing ? 6 : -6;
