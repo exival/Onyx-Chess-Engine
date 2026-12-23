@@ -9,3 +9,8 @@
 * Evaluation based on square table with interpolation
 * Transposition Table using Zobrist hashing
 * Opening Book Move
+
+### Newest VS Oldest
+When the engine receive an important update i will make it play against the first version of the engine to keep track of the progress
+
+![App screenshot](assets/gameRecap.png)
