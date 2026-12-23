@@ -1,41 +1,31 @@
 ﻿using Raylib_cs;
 using System.Diagnostics;
 using System.Numerics;
-using System.Reflection.Metadata;
-using System.Text.RegularExpressions;
 
 namespace ChessEngine;
 
 internal class Game
 {
+    private static Task<Move>? engineTask;
+    private static bool engineThinking = false;
+    
+    public static int WIDTH = 1920;
+    public static int HEIGHT = 1080;
+    public static int CELLSIZE = HEIGHT / 8;
+
     [System.STAThread]
     public static void Main()
     {
-        int WIDTH = 1920;
-        int HEIGHT = 1080;
-        int CELLSIZE = HEIGHT / 8;
-
         Raylib.InitWindow(WIDTH, HEIGHT, "Chess Engine");
-        Raylib.SetTargetFPS(-1);
+        Raylib.SetTargetFPS(60);
 
         Board board = new Board();
         FpsCounter fpsCounter = new FpsCounter();
 
-        //board.LoadPositionFromFen("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R"); //POS 2
-        //board.LoadPositionFromFen("8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8"); //POS 3
-        //board.LoadPositionFromFen("r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1"); //POS 4
-        //board.LoadPositionFromFen("rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R"); //POS 5
-        //board.LoadPositionFromFen("r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1"); //POS 5
+        string bookPath = Path.Combine(AppContext.BaseDirectory, "book.bin");
+        Book.LoadBook(bookPath);
 
-        //board.canCastle[0] = false;
-        //board.canCastle[1] = false;
-        //board.canCastle[2] = false;
-        //board.canCastle[3] = false;
-
-        //var sw = Stopwatch.StartNew();
-        //Console.WriteLine(board.MoveGenerationTest(5, board));
-        //sw.Stop();
-        //Console.WriteLine($"Time : {sw.ElapsedMilliseconds} ms | {sw.ElapsedMilliseconds / 1000} sec");
+        Info info = new Info();
 
         List<List<Move>> moves = board.GenerateLegalMoves(board);
 
@@ -51,30 +41,75 @@ internal class Game
 
             if (board.win == -2)
             {
-                /*
+                //End of game state
+                if (captures.Count() == 0 & quietMoves.Count() == 0)
+                {
+                    int KingSquare = board.whiteTurn ? BitOperations.TrailingZeroCount(board.WK)
+                                                        : BitOperations.TrailingZeroCount(board.BK);
+
+                    board.whiteTurn = !board.whiteTurn;
+                    if (board.GeneratePseudoLegalMoves()[0].Any(response => response.To == KingSquare))
+                    {
+                        board.win = board.whiteTurn ? 1 : -1;
+                    }
+                    else
+                    {
+                        board.win = 0;
+                    }
+                    board.whiteTurn = !board.whiteTurn;
+                }
+
+                //Generate Black Computer Move
                 if (board.whiteTurn == false)
                 {
-                    Move computerMove = Engine.ChooseComputerMove(board);
-                    if (!computerMove.Equals(default(Move)))
-                    {
-                        board.MovePiece(computerMove.From, computerMove.To);
-                    }
+                    Engine_1_1.DetailedMove detailedMove = Engine_1_1.ChooseComputerMove(board, 0_100); //Time in millisecond
+                    Move computerMove = detailedMove.move;
+                    int checkedPosition = detailedMove.checkedPosition;
+                    long timeTaken = detailedMove.timeTaken;
+                    float eval = detailedMove.eval / 100f;
+                    int transpositionCount = detailedMove.transpositions;
+                    int depthReached = detailedMove.depthReached;
+                    int selectiveDepth = detailedMove.selectiveDepth;
 
-                }
-                else
-                {
-                    Move computerMove = Engine.ChooseComputerMove(board);
+                    board.eval = -eval;
+                    board.depthReached = depthReached;
+
                     if (!computerMove.Equals(default(Move)))
                     {
-                        board.MovePiece(computerMove.From, computerMove.To);
+                        info.WriteToInfo($"CP {checkedPosition} | TC {transpositionCount} | {timeTaken}ms | {depthReached}/{selectiveDepth} :");
+                        info.WriteToInfo($"{board.fullmoveNumber}. {board.GenAlgebraicFromMove(computerMove)}");
+                        info.WriteToInfo("");
+
+                        board.PlayComputerMove(computerMove);
                     }
                 }
-                */
+                //Generate White computer move
+                else if (board.whiteBot)
+                {
+                    Engine_1_0.DetailedMove detailedMove = Engine_1_0.ChooseComputerMove(board, 0_100); //Time in millisecond
+                    Move computerMove = detailedMove.move;
+                    int checkedPosition = detailedMove.checkedPosition;
+                    long timeTaken = detailedMove.timeTaken;
+                    float eval = detailedMove.eval / 100f;
+                    int transpositionCount = detailedMove.transpositions;
+                    int depthReached = detailedMove.depthReached;
+                    int selectiveDepth = detailedMove.selectiveDepth;
+
+                    board.eval = eval;
+                    board.depthReached = depthReached;
+
+                    if (!computerMove.Equals(default(Move)))
+                    {
+                        info.WriteToInfo($"CP {checkedPosition} | TC {transpositionCount} | {timeTaken}ms | {depthReached}/{selectiveDepth} :");
+                        info.WriteToInfo($"{board.fullmoveNumber}. {board.GenAlgebraicFromMove(computerMove)}");
+                        info.WriteToInfo("");
+
+                        board.PlayComputerMove(computerMove);
+                    }
+                }
 
                 if (board.needUpdate)
                 {
-                    //Console.WriteLine($"{Board.canCastle[0]} | {Board.canCastle[1]} | {Board.canCastle[2]} | {Board.canCastle[3]}");
-
                     board.needUpdate = false;
                     board.whiteTurn = !board.whiteTurn;
                     board.enPassantTarget = -1;
@@ -118,45 +153,70 @@ internal class Game
                         }
                     }
 
-                    //3 repetition move rule
-                    /*
-                    for (int i = movesLen; i > 0; i--)
-                    {
-                        if (i >= 6)
-                        {
-                            if (board.madeMoves[i-1].From)
-                            {
-
-                            }
-                        }
-                    }
-                    */
+                    board.hashHistory.Add(Engine_1_0.GetPositionKey(board));
 
                     moves = board.GenerateLegalMoves(board);
                     captures = moves[0];
                     quietMoves = moves[1];
+
+                    //3 repetition move rule
+                    int maxRepetition = board.hashHistory
+                                        .GroupBy(x => x)
+                                        .Select(g => g.Count())
+                                        .DefaultIfEmpty(0)
+                                        .Max();
+                    if (maxRepetition >= 3) board.win = 0;
+
+                    board.fullmoveNumber++;
+                }
+            } 
+
+            else if(board.countGame) //If game ended, and if we count them
+            {
+                if (board.win == 1) //White win
+                {
+                    board.numberOfWhiteWin++;
+                } 
+                else if (board.win == -1) //Black win
+                {
+                    board.numberOfBlackWin++;
+                }
+                else if (board.win == 0)//Draw
+                {
+                    board.numberOfDraw++;
+                }
+
+                Console.WriteLine($"WIN | White : {board.numberOfWhiteWin} | Draw : {board.numberOfDraw} | Black : {board.numberOfBlackWin}");
+
+                if (board.numberOfWhiteWin + board.numberOfBlackWin + board.numberOfDraw < board.needToPlay) //If the total number of game < n
+                {
+                    board.LoadPositionFromFen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
+                    board.hashHistory.Clear();
+                    board.hashHistory.Add(Engine_1_0.GetPositionKey(board));
+                    board.madeMoves.Clear();
+                    board.enPassantTarget = -1;
+                    board.fullmoveNumber = 1;
+                    board.needUpdate = false;
+
+                    moves = board.GenerateLegalMoves(board);
+                    captures = moves[0];
+                    quietMoves = moves[1];
+                    board.win = -2;
+                }
+                else
+                {
+                    board.countGame = false; //Stop counting
                 }
             }
 
-            Logic(CELLSIZE, board, captures, quietMoves);
-            Draw(CELLSIZE, board, fpsCounter, captures, quietMoves);
+            Logic(CELLSIZE, board, captures, quietMoves, info);
+            Draw(CELLSIZE, board, fpsCounter, captures, quietMoves, info);
 
             Raylib.EndDrawing();
         }
         
-        Raylib.UnloadTexture(board.TextureWP);
-        Raylib.UnloadTexture(board.TextureWN);
-        Raylib.UnloadTexture(board.TextureWB);
-        Raylib.UnloadTexture(board.TextureWR);
-        Raylib.UnloadTexture(board.TextureWQ);
-        Raylib.UnloadTexture(board.TextureWK);
-
-        Raylib.UnloadTexture(board.TextureBP);
-        Raylib.UnloadTexture(board.TextureBN);
-        Raylib.UnloadTexture(board.TextureBB);
-        Raylib.UnloadTexture(board.TextureBR);
-        Raylib.UnloadTexture(board.TextureBQ);
-        Raylib.UnloadTexture(board.TextureBK);
+        Raylib.UnloadTexture(board.TextureWP); Raylib.UnloadTexture(board.TextureWN); Raylib.UnloadTexture(board.TextureWB);Raylib.UnloadTexture(board.TextureWR);Raylib.UnloadTexture(board.TextureWQ);Raylib.UnloadTexture(board.TextureWK);
+        Raylib.UnloadTexture(board.TextureBP);Raylib.UnloadTexture(board.TextureBN);Raylib.UnloadTexture(board.TextureBB);Raylib.UnloadTexture(board.TextureBR);Raylib.UnloadTexture(board.TextureBQ);Raylib.UnloadTexture(board.TextureBK);
 
         Raylib.CloseWindow();
     }
@@ -182,7 +242,6 @@ internal class Game
             }
         }
     }
-
     public class Board
     {
         //COLORS
@@ -194,6 +253,8 @@ internal class Game
         public static readonly Color COLOR_WHITE_PROJECTION = new(202, 203, 179, 255);
 
         //Global var
+        public List<ulong> hashHistory = new();
+        public ulong pieceHash = 0;
         public int win = -2; //If 1 white won, if -1 black won, if 0 draw
         public bool drawSquareInfo = true;
         public bool whiteTurn = true;
@@ -201,7 +262,16 @@ internal class Game
         public List<Move> madeMoves = new();
         public int enPassantTarget = -1;
         public bool[] canCastle = {true, true, true, true}; //0 : white queen side | 1 : white king side | 2 : black queen side | 3 : black king side
-
+        public int halfmoveClock = 0;
+        public int fullmoveNumber = 1;
+        public bool countGame = true;
+        public int needToPlay = 100;
+        public int numberOfWhiteWin = 0;
+        public int numberOfBlackWin = 0;
+        public int numberOfDraw = 0;
+        public float eval = 0;
+        public int depthReached = 0;
+        public bool whiteBot = true;
         //Precomputed movesb
         public static readonly ulong[] KNIGHT_MOVES = {
             0x0000000000020400UL,
@@ -781,7 +851,15 @@ internal class Game
         public ulong ENEMY_OCCUPANCIES => whiteTurn ? BLACK_OCCUPANCIES : WHITE_OCCUPANCIES;
         public ulong COMBINED_OCCUPANCIES => WHITE_OCCUPANCIES | BLACK_OCCUPANCIES;
         public ulong EMPTY_OCCUPANCIES => ~COMBINED_OCCUPANCIES;
+        public void PlayComputerMove(Move move)
+        {
+            bool irreversible = GetPiece(move.To) != 0 || move.Flag == MoveFlag.EnPassant || (int)move.Flag >= 4; //Promotion and en passant
+            MakeMove(move);
+            whiteTurn = !whiteTurn;
 
+            madeMoves.Add(new Move(move.From, move.To, irreversible ? MoveFlag.Capture : MoveFlag.Normal));
+            needUpdate = true;
+        }
         public static int SquareToBit(string square)
         {
             char file = square[0];
@@ -815,6 +893,10 @@ internal class Game
         public void SetPiece (int square, int piece) 
         {
             ulong bitboardPos = 1UL << square;
+
+            int oldPiece = GetPiece(square);
+            if (oldPiece != 0) pieceHash ^= Engine_1_0.GetPieceHashKey(oldPiece, square);
+            if (piece != 0) pieceHash ^= Engine_1_0.GetPieceHashKey(piece, square);
 
             WP &= ~bitboardPos;
             WN &= ~bitboardPos;
@@ -1010,6 +1092,13 @@ internal class Game
             canCastle = oldBoard.canCastle;
             enPassantTarget = oldBoard.enPassantSquare;
             whiteTurn = oldBoard.whiteTurn;
+
+            pieceHash = oldBoard.pieceHash;
+
+            while (hashHistory.Count > oldBoard.historyCount)
+            {
+                hashHistory.RemoveAt(hashHistory.Count - 1);
+            }
         }
 
         public ulong GetSlidingAttacks(int square, int[] directions, ulong occupied)
@@ -1105,23 +1194,6 @@ internal class Game
                 }
 
                 UnmakeMove(oldBoard);
-            }
-
-            if (legalCaptures.Count() == 0 && legalQuiet.Count() == 0)
-            {
-                int KingSquare = whiteTurn ? BitOperations.TrailingZeroCount(WK)
-                                                    : BitOperations.TrailingZeroCount(BK);
-
-                whiteTurn = !whiteTurn;
-                if (GeneratePseudoLegalMoves()[0].Any(response => response.To == KingSquare)) 
-                {
-                    win = whiteTurn ? 1 : -1;
-                } 
-                else
-                {
-                    win = 0;
-                }
-                whiteTurn = !whiteTurn;
             }
 
             return [legalCaptures, legalQuiet];
@@ -1555,6 +1627,40 @@ internal class Game
                     return 0;
             }
         }
+        public char GetPieceSymbolFromType(int piece)
+        {
+            switch (piece)
+            {
+                case 1:
+                    return 'P';
+                case 2:
+                    return 'N';
+                case 3:
+                    return 'B';
+                case 4:
+                    return 'R';
+                case 5:
+                    return 'Q';
+                case 6:
+                    return 'K';
+
+                case -1:
+                    return 'p';
+                case -2:
+                    return 'n';
+                case -3:
+                    return 'b';
+                case -4:
+                    return 'r';
+                case -5:
+                    return 'q';
+                case -6:
+                    return 'k';
+
+                default:
+                    return '@';
+            }
+        }
         public void LoadPositionFromFen(string fen)
         {
             WP = 0UL;
@@ -1570,10 +1676,14 @@ internal class Game
             BQ = 0UL;
             BK = 0UL;
 
+            pieceHash = 0UL;
+
             string fenBoard = fen.Split(' ')[0];
             int file = 0, rank = 7;
 
-            foreach (char symbol in fenBoard)
+            string[] splitedFen = fen.Split(' ');
+
+            foreach (char symbol in splitedFen[0])
             {
                 if (symbol == '/')
                 {
@@ -1591,6 +1701,353 @@ internal class Game
                         file++;
                     }
                 }
+            }
+
+            whiteTurn = splitedFen[1] == "w";
+
+            canCastle[0] = splitedFen[2].Contains('Q');
+            canCastle[1] = splitedFen[2].Contains('K');
+            canCastle[2] = splitedFen[2].Contains('q');
+            canCastle[3] = splitedFen[2].Contains('k');
+
+            if (!(splitedFen[3] == "-"))
+            {
+                enPassantTarget = GetSquareFromAlgebraic(splitedFen[3]);
+            }
+            else
+            {
+                enPassantTarget = -1;
+            }
+
+            halfmoveClock = Convert.ToInt32(splitedFen[4]);
+            fullmoveNumber = Convert.ToInt32(splitedFen[5]);
+
+        }
+        public string GenFenFromPosition(Board board)
+        {
+            string fen = "";
+
+            //Adding piece and empty square
+            int currentEmpty = 0;
+            for (int rank = 7; rank >= 0; rank--)
+            {
+                for (int file = 0; file <= 7; file++)
+                {
+                    int piece = GetPiece(rank * 8 + file);
+                    if (piece == 0)
+                    {
+                        currentEmpty++;
+                    }
+                    else
+                    {
+                        if (currentEmpty != 0) fen += currentEmpty;
+                        fen += GetPieceSymbolFromType(piece);
+                        currentEmpty = 0;
+                    }
+                }
+                if (currentEmpty != 0) fen += currentEmpty;
+                currentEmpty = 0;
+                if(rank != 0) fen += '/';
+            }
+
+            //Adding whose playing
+            fen += " " + (board.whiteTurn ? 'w' : 'b') + " ";
+
+            //Adding castling right
+            string rights = "";
+            if (canCastle[1]) rights += "K";
+            if (canCastle[0]) rights += "Q";
+            if (canCastle[3]) rights += "k";
+            if (canCastle[2]) rights += "q";
+            fen += (rights.Length == 0 ? "-" : rights) + " ";
+
+            fen += (board.enPassantTarget != -1 ? $"{GenAlgebraicFromSquare(board.enPassantTarget)} " : "- ");
+
+            fen += $"{board.halfmoveClock} ";
+
+            fen += board.fullmoveNumber;
+
+            return fen;
+        }
+        public string GenAlgebraicFromSquare(int square)
+        {
+            if (square < 0 || square >= 64)
+                throw new ArgumentOutOfRangeException(nameof(square));
+
+            char file = (char)('a' + square % 8);
+            char rank = (char)('1' + square / 8);
+
+            return $"{file}{rank}";
+        }
+        public int GetSquareFromAlgebraic(string squareAlgebraic)
+        {
+            int file = (int)(squareAlgebraic[0] - 'a');
+            int rank = (int)(squareAlgebraic[1]);
+            return rank * 8 + file;
+        }
+        private char GetPromotionLetter(MoveFlag flag)
+        {
+            switch (flag)
+            {
+                case MoveFlag.PromotionCaptureQueen:
+                case MoveFlag.PromotionQueen:
+                    return 'Q';
+
+                case MoveFlag.PromotionCaptureRook:
+                case MoveFlag.PromotionRook:
+                    return 'R';
+
+                case MoveFlag.PromotionCaptureBishop:
+                case MoveFlag.PromotionBishop:
+                    return 'B';
+
+                case MoveFlag.PromotionCaptureKnight:
+                case MoveFlag.PromotionKnight:
+                    return 'N';
+
+                default:
+                    return '\0';
+
+            }
+        }
+        private string GetMoveDisambiguation(Move move, int movingPiece)
+        {
+            List<List<Move>> legalMoves = GenerateLegalMoves(this);
+
+            List<Move> alternatives = legalMoves
+                .SelectMany(list => list)
+                .Where(other =>
+                    other.From != move.From &&
+                    other.To == move.To &&
+                    Math.Abs(GetPiece(other.From)) == Math.Abs(movingPiece))
+                .ToList();
+
+            if (alternatives.Count == 0)
+                return "";
+
+            bool sameFile = alternatives.Any(
+                other => other.From % 8 == move.From % 8
+            );
+
+            bool sameRank = alternatives.Any(
+                other => other.From / 8 == move.From / 8
+            );
+
+            if (!sameFile)
+                return ((char)('a' + move.From % 8)).ToString();
+
+            if (!sameRank)
+                return ((char)('1' + move.From / 8)).ToString();
+
+            return GenAlgebraicFromSquare(move.From);
+        }
+        private string GetCheckSuffix(Move move)
+        {
+            UndoMoveInfo oldBoard = new UndoMoveInfo(this);
+
+            try
+            {
+                MakeMove(move);
+
+                int enemyKingSquare = whiteTurn
+                    ? BitOperations.TrailingZeroCount(WK)
+                    : BitOperations.TrailingZeroCount(BK);
+
+                bool isCheck = IsSquareAttacked(
+                    enemyKingSquare,
+                    !whiteTurn
+                );
+
+                if (!isCheck)
+                    return "";
+
+                List<List<Move>> replies = GenerateLegalMoves(this);
+
+                bool hasLegalMoves =
+                    replies[0].Count > 0 || replies[1].Count > 0;
+
+                return hasLegalMoves ? "+" : "#";
+            }
+            finally
+            {
+                UnmakeMove(oldBoard);
+            }
+        }
+        public string GenAlgebraicFromMove(Move move)
+        {
+            int movingPiece = GetPiece(move.From);
+            int capturedPiece = GetPiece(move.To);
+
+            if (movingPiece == 0)
+                throw new ArgumentException("No piece on the source square.");
+
+            bool isCapture =
+                capturedPiece != 0 ||
+                move.Flag == MoveFlag.Capture ||
+                move.Flag == MoveFlag.EnPassant ||
+                (int)move.Flag >= 8;
+
+            string targetSquare = GenAlgebraicFromSquare(move.To);
+            string notation = "";
+
+            // Castling
+            if (move.Flag == MoveFlag.Castle)
+            {
+                notation = move.To == 2 || move.To == 58
+                    ? "O-O-O"
+                    : "O-O";
+            }
+            else if (Math.Abs(movingPiece) == 1) // Pawn
+            {
+                if (isCapture)
+                {
+                    char pawnFile = (char)('a' + move.From % 8);
+                    notation += $"{pawnFile}x";
+                }
+
+                notation += targetSquare;
+
+                // Promotion
+                char promotion = GetPromotionLetter(move.Flag);
+
+                if (promotion != '\0')
+                    notation += $"={promotion}";
+            }
+            else
+            {
+                // Piece letter
+                char pieceLetter = Math.Abs(movingPiece) switch
+                {
+                    2 => 'N',
+                    3 => 'B',
+                    4 => 'R',
+                    5 => 'Q',
+                    6 => 'K',
+                    _ => throw new ArgumentException("Unknown piece.")
+                };
+
+                notation += pieceLetter;
+
+                // Disambiguation
+                notation += GetMoveDisambiguation(move, movingPiece);
+
+                if (isCapture)
+                    notation += "x";
+
+                notation += targetSquare;
+            }
+
+            // Check or checkmate
+            notation += GetCheckSuffix(move);
+
+            return notation;
+        }
+    }
+    public class Info
+    {
+        public readonly int evalThickness = 80;
+        public int XOFFSET => CELLSIZE * 8 + evalThickness;
+        public readonly int YOFFSET = CELLSIZE * 8;
+        public string info = "";
+
+        //Scroll panel
+        private float scrollOffset = 0f;
+
+        private const int fontSize = 25;
+        private const float lineHeight = 35f;
+        private const float padding = 20f;
+        private Rectangle viewBox = new(1250, 50, 620, 980);
+
+
+        public void WriteToInfo(string text)
+        {
+            info = info + $"{text}\n";
+
+            //Automaticaly scroll to the lastest text
+            string[] lines = info.Split('\n');
+            float contentHeight = lines.Length * lineHeight;
+
+            float maxScroll = Math.Max(0, contentHeight - viewBox.Height + padding * 2);
+            scrollOffset = maxScroll;
+        }
+        public void DrawTextInfo()
+        {
+            //Mouse wheel
+            Vector2 mouse = Raylib.GetMousePosition();
+
+            if (Raylib.CheckCollisionPointRec(mouse, viewBox))
+            {
+                float wheel = Raylib.GetMouseWheelMove();
+                scrollOffset -= wheel * 40f;
+            }
+
+            //Calculate total content height
+            string[] lines = info.Split('\n');
+
+            float contentHeight = lines.Length * lineHeight;
+            float maxScroll = Math.Max(0, contentHeight - viewBox.Height + padding * 2);
+
+            //Clamp scrolling
+            scrollOffset = Math.Clamp(scrollOffset, 0, maxScroll);
+
+            //Panel background
+            Raylib.DrawRectangleRec(viewBox, new Color(25, 25, 25, 255));
+            Raylib.DrawRectangleLinesEx(viewBox, 2, Color.Gray);
+
+            //Clip everything outside the panel
+            Raylib.BeginScissorMode((int)viewBox.X, (int)viewBox.Y, (int)viewBox.Width, (int)viewBox.Height);
+
+            float textY = viewBox.Y + padding - scrollOffset;
+
+            foreach (string line in lines)
+            {
+                Raylib.DrawText(line, (int)(viewBox.X + padding), (int)textY, (int)fontSize, Color.White);
+
+                textY += lineHeight;
+            }
+
+            Raylib.EndScissorMode();
+        }
+        public void DrawEvalBar(Board board)
+        {
+            Raylib.DrawRectangle(10, 10, evalThickness - 20, HEIGHT - 20, Color.White);
+            Raylib.DrawRectangle(10, 10, evalThickness - 20, Convert.ToInt32((HEIGHT - 20) / 2 - (board.eval * (HEIGHT - 20)/20)), Color.DarkGray);
+
+            string text = "";
+            if (Math.Abs(board.eval) >= 900)
+            {
+                text = $"M{board.depthReached}";
+            }
+            else
+            {
+                text = $"{board.eval:F1}";
+            }
+
+            Raylib.DrawText(text, (20 + evalThickness / 2) - Raylib.MeasureText(text, 30), (HEIGHT/2) - (30 / 2), 30, Color.Black);
+        }
+        public void DrawPieceCount(Board board)
+        {
+
+
+            int whiteCount = BitOperations.PopCount(board.WP) * 1 +
+                             BitOperations.PopCount(board.WN) * 3 +
+                             BitOperations.PopCount(board.WB) * 3 +
+                             BitOperations.PopCount(board.WR) * 5 +
+                             BitOperations.PopCount(board.WQ) * 1;
+
+            int blackCount = BitOperations.PopCount(board.BP) * 1 +
+                             BitOperations.PopCount(board.BN) * 3 +
+                             BitOperations.PopCount(board.BB) * 3 +
+                             BitOperations.PopCount(board.BR) * 5 +
+                             BitOperations.PopCount(board.BQ) * 1;
+
+            if (whiteCount - blackCount > 0)
+            {
+                Raylib.DrawText($"+{whiteCount - blackCount}", XOFFSET + 10, YOFFSET - 40, 30, Color.White);
+            }
+            else if (blackCount - whiteCount > 0) 
+            {
+                Raylib.DrawText($"+{blackCount - whiteCount}", XOFFSET + 10, 10, 30, Color.White);
             }
         }
     }
@@ -1631,7 +2088,8 @@ internal class Game
         public bool[] canCastle;
         public int enPassantSquare;
         public bool whiteTurn;
-
+        public int historyCount;
+        public ulong pieceHash;
         public UndoMoveInfo(Board board)
         {
             WP = board.WP;
@@ -1651,6 +2109,8 @@ internal class Game
             canCastle = (bool[])board.canCastle.Clone();
             enPassantSquare = board.enPassantTarget;
             whiteTurn = board.whiteTurn;
+            historyCount = board.hashHistory.Count;
+            pieceHash = board.pieceHash;
         }
     }
     public enum MoveFlag
@@ -1669,9 +2129,11 @@ internal class Game
         PromotionCaptureKnight = 11
     }
 
-    static void Draw(int CELLSIZE, Board board, FpsCounter fpsCounter, List<Move> captures, List<Move> quietMoves)
+    static void Draw(int CELLSIZE, Board board, FpsCounter fpsCounter, List<Move> captures, List<Move> quietMoves, Info info)
     {
-        //Draw BOARD
+        int evalThickness = info.evalThickness;
+
+        //Draw BOARD, piece PROJECTION
         bool bit = true;
         for (int i = 0; i < 8; i++)
         {
@@ -1692,24 +2154,27 @@ internal class Game
                 int Index = board.selectedRank * 8 + board.selectedFile;
                 bool isPiece = ((1UL << Index) & (board.whiteTurn ? board.WHITE_OCCUPANCIES : board.BLACK_OCCUPANCIES)) != 0;
 
+                int From = board.madeMoves.Count() != 0 ? board.madeMoves.Last().From : -1;
+                int To = board.madeMoves.Count() != 0 ? board.madeMoves.Last().To : -1;
+
                 if (bit == false)
                 {
-                    if (board.selectedFile == y && board.selectedRank == i && isPiece)
+                    if ((board.selectedFile == y && board.selectedRank == i && isPiece) | (From == (i * 8 + y)) | (To == (i * 8 + y)))
                     {
-                        Raylib.DrawRectangle(y * CELLSIZE, CELLSIZE * 7 - i * CELLSIZE, CELLSIZE, CELLSIZE, Board.COLOR_GREEN_HIGHLIGHTED_SQUARE);
+                        Raylib.DrawRectangle(y * CELLSIZE + evalThickness, CELLSIZE * 7 - i * CELLSIZE, CELLSIZE, CELLSIZE, Board.COLOR_GREEN_HIGHLIGHTED_SQUARE);
                     } else
                     {
-                        Raylib.DrawRectangle(y * CELLSIZE, CELLSIZE * 7 - i * CELLSIZE, CELLSIZE, CELLSIZE, Board.COLOR_GREEN_SQUARE);
+                        Raylib.DrawRectangle(y * CELLSIZE + evalThickness, CELLSIZE * 7 - i * CELLSIZE, CELLSIZE, CELLSIZE, Board.COLOR_GREEN_SQUARE);
                     }
                 }
                 else
                 {
-                    if (board.selectedFile == y && board.selectedRank == i && isPiece)
+                    if ((board.selectedFile == y && board.selectedRank == i && isPiece) | (From == (i * 8 + y)) | (To == (i * 8 + y)))
                     {
-                        Raylib.DrawRectangle(y * CELLSIZE, CELLSIZE * 7 - i * CELLSIZE, CELLSIZE, CELLSIZE, Board.COLOR_WHITE_HIGHLIGHTED_SQUARE);
+                        Raylib.DrawRectangle(y * CELLSIZE + evalThickness, CELLSIZE * 7 - i * CELLSIZE, CELLSIZE, CELLSIZE, Board.COLOR_WHITE_HIGHLIGHTED_SQUARE);
                     } else
                     {
-                        Raylib.DrawRectangle(y * CELLSIZE, CELLSIZE * 7 - i * CELLSIZE, CELLSIZE, CELLSIZE, Board.COLOR_WHITE_SQUARE);
+                        Raylib.DrawRectangle(y * CELLSIZE + evalThickness, CELLSIZE * 7 - i * CELLSIZE, CELLSIZE, CELLSIZE, Board.COLOR_WHITE_SQUARE);
                     }
                 }
 
@@ -1724,11 +2189,11 @@ internal class Game
                             
                             if (bit == false)
                             {
-                                Raylib.DrawCircle((y * CELLSIZE) + CELLSIZE/2, (CELLSIZE * 7 - i * CELLSIZE) + CELLSIZE/2, radius, Board.COLOR_GREEN_PROJECTION);
+                                Raylib.DrawCircle((y * CELLSIZE) + CELLSIZE/2 + evalThickness, (CELLSIZE * 7 - i * CELLSIZE) + CELLSIZE/2, radius, Board.COLOR_GREEN_PROJECTION);
                             } 
                             else
                             {
-                                Raylib.DrawCircle((y * CELLSIZE) + CELLSIZE/2, (CELLSIZE * 7 - i * CELLSIZE) + CELLSIZE/2, radius, Board.COLOR_WHITE_PROJECTION);
+                                Raylib.DrawCircle((y * CELLSIZE) + CELLSIZE/2 + evalThickness, (CELLSIZE * 7 - i * CELLSIZE) + CELLSIZE/2, radius, Board.COLOR_WHITE_PROJECTION);
                             }
                         }
                     }
@@ -1740,17 +2205,46 @@ internal class Game
                         {
                             if (bit == false)
                             {
-                                Raylib.DrawCircle((y * CELLSIZE) + CELLSIZE / 2, (CELLSIZE * 7 - i * CELLSIZE) + CELLSIZE / 2, radius2, Board.COLOR_GREEN_PROJECTION);
-                                Raylib.DrawCircle((y * CELLSIZE) + CELLSIZE / 2, (CELLSIZE * 7 - i * CELLSIZE) + CELLSIZE / 2, radius2*0.8f, Board.COLOR_GREEN_SQUARE);
+                                Raylib.DrawCircle((y * CELLSIZE) + CELLSIZE / 2 + evalThickness, (CELLSIZE * 7 - i * CELLSIZE) + CELLSIZE / 2, radius2, Board.COLOR_GREEN_PROJECTION);
+                                Raylib.DrawCircle((y * CELLSIZE) + CELLSIZE / 2 + evalThickness, (CELLSIZE * 7 - i * CELLSIZE) + CELLSIZE / 2, radius2*0.8f, Board.COLOR_GREEN_SQUARE);
                             }
                             else
                             {
-                                Raylib.DrawCircle((y * CELLSIZE) + CELLSIZE / 2, (CELLSIZE * 7 - i * CELLSIZE) + CELLSIZE / 2, radius2, Board.COLOR_WHITE_PROJECTION);
-                                Raylib.DrawCircle((y * CELLSIZE) + CELLSIZE / 2, (CELLSIZE * 7 - i * CELLSIZE) + CELLSIZE / 2, radius2 * 0.8f, Board.COLOR_WHITE_SQUARE);
+                                Raylib.DrawCircle((y * CELLSIZE) + CELLSIZE / 2 + evalThickness, (CELLSIZE * 7 - i * CELLSIZE) + CELLSIZE / 2, radius2, Board.COLOR_WHITE_PROJECTION);
+                                Raylib.DrawCircle((y * CELLSIZE) + CELLSIZE / 2 + evalThickness, (CELLSIZE * 7 - i * CELLSIZE) + CELLSIZE / 2, radius2 * 0.8f, Board.COLOR_WHITE_SQUARE);
                             }
                         }
                     }
                 }
+            }
+        }
+
+        //Draw rank and file info
+        bit = true;
+        for (int file = 0; file < 8; file++)
+        {
+            bit = !bit;
+
+            if (bit == false)
+            {
+                Raylib.DrawText($"{Convert.ToChar(file + 65)}", file * CELLSIZE + evalThickness + (CELLSIZE - 25), HEIGHT - 30, 25, Board.COLOR_WHITE_SQUARE);
+            }
+            else
+            {
+                Raylib.DrawText($"{Convert.ToChar(file + 65)}", file * CELLSIZE + evalThickness + (CELLSIZE - 25), HEIGHT - 30, 25, Board.COLOR_GREEN_SQUARE);
+            }
+        }
+        for (int rank = 0; rank < 8; rank++)
+        {
+            bit = !bit;
+
+            if (bit == false)
+            {
+                Raylib.DrawText($"{rank + 1}", evalThickness + 10, CELLSIZE * 7 - rank * CELLSIZE + 10, 25, Board.COLOR_WHITE_SQUARE);
+            }
+            else
+            {
+                Raylib.DrawText($"{rank + 1}", evalThickness + 10, CELLSIZE * 7 - rank * CELLSIZE + 10, 25, Board.COLOR_GREEN_SQUARE);
             }
         }
 
@@ -1764,41 +2258,41 @@ internal class Game
                 switch (piece)
                 {
                     case 1:
-                        Raylib.DrawTextureEx(board.TextureWP, new Vector2(y * CELLSIZE, CELLSIZE * 7 - i * CELLSIZE), 0.0f, board.pieceScale, Color.White);
+                        Raylib.DrawTextureEx(board.TextureWP, new Vector2(y * CELLSIZE + evalThickness, CELLSIZE * 7 - i * CELLSIZE), 0.0f, board.pieceScale, Color.White);
                         break;
                     case 2:
-                        Raylib.DrawTextureEx(board.TextureWN, new Vector2(y * CELLSIZE, CELLSIZE * 7 - i * CELLSIZE), 0.0f, board.pieceScale, Color.White);
+                        Raylib.DrawTextureEx(board.TextureWN, new Vector2(y * CELLSIZE + evalThickness, CELLSIZE * 7 - i * CELLSIZE), 0.0f, board.pieceScale, Color.White);
                         break;
                     case 3:
-                        Raylib.DrawTextureEx(board.TextureWB, new Vector2(y * CELLSIZE, CELLSIZE * 7 - i * CELLSIZE), 0.0f, board.pieceScale, Color.White);
+                        Raylib.DrawTextureEx(board.TextureWB, new Vector2(y * CELLSIZE + evalThickness, CELLSIZE * 7 - i * CELLSIZE), 0.0f, board.pieceScale, Color.White);
                         break;
                     case 4:
-                        Raylib.DrawTextureEx(board.TextureWR, new Vector2(y * CELLSIZE, CELLSIZE * 7 - i * CELLSIZE), 0.0f, board.pieceScale, Color.White);
+                        Raylib.DrawTextureEx(board.TextureWR, new Vector2(y * CELLSIZE + evalThickness, CELLSIZE * 7 - i * CELLSIZE), 0.0f, board.pieceScale, Color.White);
                         break;
                     case 5:
-                        Raylib.DrawTextureEx(board.TextureWQ, new Vector2(y * CELLSIZE, CELLSIZE * 7 - i * CELLSIZE), 0.0f, board.pieceScale, Color.White);
+                        Raylib.DrawTextureEx(board.TextureWQ, new Vector2(y * CELLSIZE + evalThickness, CELLSIZE * 7 - i * CELLSIZE), 0.0f, board.pieceScale, Color.White);
                         break;
                     case 6:
-                        Raylib.DrawTextureEx(board.TextureWK, new Vector2(y * CELLSIZE, CELLSIZE * 7 - i * CELLSIZE), 0.0f, board.pieceScale, Color.White);
+                        Raylib.DrawTextureEx(board.TextureWK, new Vector2(y * CELLSIZE + evalThickness, CELLSIZE * 7 - i * CELLSIZE), 0.0f, board.pieceScale, Color.White);
                         break;
 
                     case -1:
-                        Raylib.DrawTextureEx(board.TextureBP, new Vector2(y * CELLSIZE, CELLSIZE * 7 - i * CELLSIZE), 0.0f, board.pieceScale, Color.White);
+                        Raylib.DrawTextureEx(board.TextureBP, new Vector2(y * CELLSIZE + evalThickness, CELLSIZE * 7 - i * CELLSIZE), 0.0f, board.pieceScale, Color.White);
                         break;
                     case -2:
-                        Raylib.DrawTextureEx(board.TextureBN, new Vector2(y * CELLSIZE, CELLSIZE * 7 - i * CELLSIZE), 0.0f, board.pieceScale, Color.White);
+                        Raylib.DrawTextureEx(board.TextureBN, new Vector2(y * CELLSIZE + evalThickness, CELLSIZE * 7 - i * CELLSIZE), 0.0f, board.pieceScale, Color.White);
                         break;
                     case -3:
-                        Raylib.DrawTextureEx(board.TextureBB, new Vector2(y * CELLSIZE, CELLSIZE * 7 - i * CELLSIZE), 0.0f, board.pieceScale, Color.White);
+                        Raylib.DrawTextureEx(board.TextureBB, new Vector2(y * CELLSIZE + evalThickness, CELLSIZE * 7 - i * CELLSIZE), 0.0f, board.pieceScale, Color.White);
                         break;
                     case -4:
-                        Raylib.DrawTextureEx(board.TextureBR, new Vector2(y * CELLSIZE, CELLSIZE * 7 - i * CELLSIZE), 0.0f, board.pieceScale, Color.White);
+                        Raylib.DrawTextureEx(board.TextureBR, new Vector2(y * CELLSIZE + evalThickness, CELLSIZE * 7 - i * CELLSIZE), 0.0f, board.pieceScale, Color.White);
                         break;
                     case -5:
-                        Raylib.DrawTextureEx(board.TextureBQ, new Vector2(y * CELLSIZE, CELLSIZE * 7 - i * CELLSIZE), 0.0f, board.pieceScale, Color.White);
+                        Raylib.DrawTextureEx(board.TextureBQ, new Vector2(y * CELLSIZE + evalThickness, CELLSIZE * 7 - i * CELLSIZE), 0.0f, board.pieceScale, Color.White);
                         break;
                     case -6:
-                        Raylib.DrawTextureEx(board.TextureBK, new Vector2(y * CELLSIZE, CELLSIZE * 7 - i * CELLSIZE), 0.0f, board.pieceScale, Color.White);
+                        Raylib.DrawTextureEx(board.TextureBK, new Vector2(y * CELLSIZE + evalThickness, CELLSIZE * 7 - i * CELLSIZE), 0.0f, board.pieceScale, Color.White);
                         break;
 
                     default:
@@ -1807,8 +2301,16 @@ internal class Game
             }
         }
 
-        Raylib.DrawText($"FPS: {fpsCounter.CurrentFps:F1}", 1780, 10, 30, Color.White);
+        //Draw eval bar
+        info.DrawEvalBar(board);
 
+        //Draw piece advantage
+        info.DrawPieceCount(board);
+
+        //Draw Info
+        info.DrawTextInfo();
+
+        //Win related condition
         if (board.win == 1)
         {
             Raylib.DrawText("White WON !", 290, 490, 100, Color.White);
@@ -1822,57 +2324,59 @@ internal class Game
             Raylib.DrawText("Draw !", 290, 490, 100, Color.White);
         }
 
+        Raylib.DrawText($"FPS: {fpsCounter.CurrentFps:F1}", 1780, 10, 30, Color.White);
     }
 
-    static void Logic(int CELLSIZE, Board Board, List<Move> captures, List<Move> quietMoves)
+    static void Logic(int CELLSIZE, Board board, List<Move> captures, List<Move> quietMoves, Info info)
     {
         if (Raylib.IsMouseButtonPressed(MouseButton.Left))
         {
             Vector2 mousePos = Raylib.GetMousePosition();
-            int file = ((int)mousePos.X / CELLSIZE);
-            int rank = (7 - (int)mousePos.Y / CELLSIZE);
-            //Console.WriteLine($"From {Board.selectedFile} | {Board.selectedRank} To {file} | {rank}");
-            //Console.WriteLine($"From {Board.selectedRank * 8 + Board.selectedFile} To {rank * 8 + file}");
+            
+            int file = (((int)mousePos.X - info.evalThickness) / CELLSIZE);
+            int rank = (7 - ((int)mousePos.Y / CELLSIZE));
 
-            if (file < 8 && rank < 8)
+            if (file < 8 && rank < 8 && (mousePos.X - info.evalThickness) >= 0)
             {
-                int oldIndex = Board.selectedRank * 8 + Board.selectedFile;
-                bool isPiece = ((1UL << oldIndex) & (Board.whiteTurn ? Board.WHITE_OCCUPANCIES : Board.BLACK_OCCUPANCIES)) != 0;
-                if (Board.selectedFile != -1 && Board.selectedRank != -1 && isPiece)
+                int oldIndex = board.selectedRank * 8 + board.selectedFile;
+                bool isPiece = ((1UL << oldIndex) & (board.whiteTurn ? board.WHITE_OCCUPANCIES : board.BLACK_OCCUPANCIES)) != 0;
+                if (board.selectedFile != -1 && board.selectedRank != -1 && isPiece)
                 {
                     foreach (Move move in quietMoves)
                     {
-                        if (move.To == rank*8+file && move.From == Board.selectedRank*8+Board.selectedFile)
+                        if (move.To == rank*8+file && move.From == board.selectedRank*8+board.selectedFile)
                         {
-                            //Console.WriteLine($"Moved from {move.From} | To {move.To}");
-                            Board.MovePiece(oldIndex, rank * 8 + file);
-                            int piece = Board.GetPiece(rank * 8 + file);
+                            info.WriteToInfo($"{board.fullmoveNumber}. {board.GenAlgebraicFromMove(move)}");
+                            info.WriteToInfo("");
+
+                            board.MovePiece(oldIndex, rank * 8 + file);
+                            int piece = board.GetPiece(rank * 8 + file);
 
                             //Move the rook if the king castle
                             if (piece == 6 | piece == -6)
                             {
-                                int kingOffset = Board.madeMoves.Last().To - Board.madeMoves.Last().From;
+                                int kingOffset = board.madeMoves.Last().To - board.madeMoves.Last().From;
 
                                 if (kingOffset == -2) //Queen side castle
                                 {
-                                    if (Board.madeMoves.Last().To < 8) // White castle
+                                    if (board.madeMoves.Last().To < 8) // White castle
                                     {
-                                        Board.MovePiece(0, 3);
+                                        board.MovePiece(0, 3);
                                     }
-                                    if (Board.madeMoves.Last().To > 55) // Black castle
+                                    if (board.madeMoves.Last().To > 55) // Black castle
                                     {
-                                        Board.MovePiece(56, 59);
+                                        board.MovePiece(56, 59);
                                     }
                                 }
                                 else if (kingOffset == 2) //King side castle
                                 {
-                                    if (Board.madeMoves.Last().To < 8) // White castle
+                                    if (board.madeMoves.Last().To < 8) // White castle
                                     {
-                                        Board.MovePiece(7, 5);
+                                        board.MovePiece(7, 5);
                                     }
-                                    if (Board.madeMoves.Last().To > 55) // Black castle
+                                    if (board.madeMoves.Last().To > 55) // Black castle
                                     {
-                                        Board.MovePiece(63, 61);
+                                        board.MovePiece(63, 61);
                                     }
                                 }
                             }
@@ -1882,11 +2386,11 @@ internal class Game
                             {
                                 if (rank == 7)
                                 {
-                                    Board.SetPiece(rank * 8 + file, 5);
+                                    board.SetPiece(rank * 8 + file, 5);
                                 }
                                 else if (rank == 0)
                                 {
-                                    Board.SetPiece(rank * 8 + file, -5);
+                                    board.SetPiece(rank * 8 + file, -5);
                                 }
                             }
 
@@ -1897,50 +2401,53 @@ internal class Game
 
                     foreach (Move move in captures)
                     {
-                        if (move.To == rank * 8 + file && move.From == Board.selectedRank * 8 + Board.selectedFile)
+                        if (move.To == rank * 8 + file && move.From == board.selectedRank * 8 + board.selectedFile)
                         {
+                            info.WriteToInfo($"{board.fullmoveNumber}. {board.GenAlgebraicFromMove(move)}");
+                            info.WriteToInfo("");
+
                             bool isEnPassant =
-                                Board.GetPiece(rank * 8 + file) == 0 &&
-                                Math.Abs(file - Board.selectedFile) == 1 &&
-                                Math.Abs(rank - Board.selectedRank) == 1 &&
-                                Math.Abs(Board.GetPiece(oldIndex)) == 1 &&
-                                Board.enPassantTarget == rank * 8 + file;
+                                board.GetPiece(rank * 8 + file) == 0 &&
+                                Math.Abs(file - board.selectedFile) == 1 &&
+                                Math.Abs(rank - board.selectedRank) == 1 &&
+                                Math.Abs(board.GetPiece(oldIndex)) == 1 &&
+                                board.enPassantTarget == rank * 8 + file;
 
 
-                            Board.MovePiece(oldIndex, rank * 8 + file, MoveFlag.Capture);
+                            board.MovePiece(oldIndex, rank * 8 + file, MoveFlag.Capture);
 
                             if (isEnPassant)
                             {
-                                int capteredPawnSquare = Board.whiteTurn
+                                int capteredPawnSquare = board.whiteTurn
                                     ? rank * 8 + file - 8
                                     : rank * 8 + file + 8;
 
-                                Board.SetPiece(capteredPawnSquare, 0);
+                                board.SetPiece(capteredPawnSquare, 0);
                             }
 
-                            int piece = Board.GetPiece(rank * 8 + file);
+                            int piece = board.GetPiece(rank * 8 + file);
 
                             //check if the rook gets eaten then remove the castle right
-                            if (!Board.whiteTurn)
+                            if (!board.whiteTurn)
                             {
                                 if (move.To == 0)
                                 {
-                                    Board.canCastle[0] = false;
+                                    board.canCastle[0] = false;
                                 }
                                 else if (move.To == 7)
                                 {
-                                    Board.canCastle[1] = false;
+                                    board.canCastle[1] = false;
                                 }
                             }
                             else
                             {
                                 if (move.To == 56)
                                 {
-                                    Board.canCastle[2] = false;
+                                    board.canCastle[2] = false;
                                 }
                                 else if (move.To == 63)
                                 {
-                                    Board.canCastle[3] = false;
+                                    board.canCastle[3] = false;
                                 }
                             }
 
@@ -1949,11 +2456,11 @@ internal class Game
                             {
                                 if (rank == 7)
                                 {
-                                    Board.SetPiece(rank * 8 + file, 5);
+                                    board.SetPiece(rank * 8 + file, 5);
                                 }
                                 else if (rank == 0)
                                 {
-                                    Board.SetPiece(rank * 8 + file, -5);
+                                    board.SetPiece(rank * 8 + file, -5);
                                 }
                             }
 
@@ -1963,20 +2470,20 @@ internal class Game
                     }
                 }
 
-                Board.selectedFile = file;
-                Board.selectedRank = rank;
+                board.selectedFile = file;
+                board.selectedRank = rank;
             } 
             else
             {
-                Board.selectedFile = -1;
-                Board.selectedRank = -1;
+                board.selectedFile = -1;
+                board.selectedRank = -1;
             }
         }
 
         if (Raylib.IsMouseButtonPressed(MouseButton.Right))
         {
-            Board.selectedFile = -1;
-            Board.selectedRank = -1;
+            board.selectedFile = -1;
+            board.selectedRank = -1;
         }
     }
 }
