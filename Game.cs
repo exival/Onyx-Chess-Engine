@@ -269,14 +269,14 @@ internal class Game
         public bool[] canCastle = {true, true, true, true}; //0 : white queen side | 1 : white king side | 2 : black queen side | 3 : black king side
         public int halfmoveClock = 0;
         public int fullmoveNumber = 1;
-        public bool countGame = true;
+        public bool countGame = false;
         public int needToPlay = 100;
         public int numberOfWhiteWin = 0;
         public int numberOfBlackWin = 0;
         public int numberOfDraw = 0;
         public float eval = 0;
         public int depthReached = 0;
-        public bool whiteBot = true;
+        public bool whiteBot = false;
         //Precomputed moves
         public static readonly ulong[] KNIGHT_MOVES = {
             0x0000000000020400UL,

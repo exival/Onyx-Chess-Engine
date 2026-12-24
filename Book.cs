@@ -236,16 +236,13 @@ internal class Book
         if (splitedFen[3] != "-") //En passant hash
         {
             int doublePushedPawnSquare = GetSquareFromAlgebraic(splitedFen[3]) + (splitedFen[1] == "w" ? -8 : 8);
-            int toLeftPiece = GetPieceAtFenIndex(fen, doublePushedPawnSquare - 1);
-            int toRightPiece = GetPieceAtFenIndex(fen, doublePushedPawnSquare + 1);
-            if (toLeftPiece == 0 || toLeftPiece == 1)
-            {
-                key ^= Random64[772 + doublePushedPawnSquare % 8];
-            }
-            if (toRightPiece == 0 || toRightPiece == 1)
-            {
-                key ^= Random64[772 + doublePushedPawnSquare % 8];
-            }
+            int pawn = splitedFen[1] == "w" ? 1 : 0; // Polyglot: white pawn 1, black pawn 0
+            int file = doublePushedPawnSquare % 8;
+
+            bool left = file > 0 && GetPieceAtFenIndex(fen, doublePushedPawnSquare - 1) == pawn;
+            bool right = file < 7 && GetPieceAtFenIndex(fen, doublePushedPawnSquare + 1) == pawn;
+
+            if (left || right) key ^= Random64[772 + file];
         }
 
         return key;

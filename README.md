@@ -11,7 +11,8 @@
 * Opening Book Move
 
 ### Newest VS Oldest
-When the engine receive an important update i will make it play against the first version of the engine to keep track of the progress
+* When the engine receive an important update i will make it play against the first version of the engine to keep track of the progress
+* The score are calcuated by mathing the oldest engine (as white) to the newest engine (as black) making them play 500 games and seing the draws wins and looses based on the newer engine.
 
 <p align="center">
   <img src="assets/gameRecap.png" alt="Chess game screenshot" width="800">

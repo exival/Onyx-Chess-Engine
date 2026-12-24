@@ -246,8 +246,9 @@ internal class Engine_1_1
         //Calculate how close the position is to an endgame
         float endgameWeight = CalculateEndgameWeight(board);
 
-        float whiteEval = CountMaterial(1, board, endgameWeight) + EvaluatePassPawns(board, true);
-        float blackEval = CountMaterial(0, board, endgameWeight) + EvaluatePassPawns(board, false); ;
+        float passPawnScale = 0.5f + 0.5f * endgameWeight;
+        float whiteEval = CountMaterial(1, board, endgameWeight) + EvaluatePassPawns(board, true) * passPawnScale;
+        float blackEval = CountMaterial(0, board, endgameWeight) + EvaluatePassPawns(board, false) * passPawnScale;
 
         float evaluation = whiteEval - blackEval;
 
@@ -373,7 +374,7 @@ internal class Engine_1_1
         return alpha;
     }
 
-    public static float SearchAllCapturesAndCheck(float alpha, float beta, Board board, int ply, int checksRemaining = 2) //May have to increase to 16
+    public static float SearchAllCapturesAndCheck(float alpha, float beta, Board board, int ply, int checksRemaining = 1)
     {
         CheckTime();
         selectiveDepth = Math.Max(selectiveDepth, ply);
@@ -404,9 +405,10 @@ internal class Engine_1_1
         }
 
         // Stand-pat evaluation is illegal when in check
+        float standPat = 0;
         if (!inCheck)
         {
-            float standPat = Evaluate(board);
+            standPat = Evaluate(board);
 
             if (standPat >= beta)
             {
@@ -416,18 +418,25 @@ internal class Engine_1_1
             alpha = Math.Max(alpha, standPat);
         }
 
+        float endgameWeight = CalculateEndgameWeight(board);
+
         foreach (Move move in OrderMoves(moves, board))
         {
             int capturedPiece = board.GetPiece(move.To);
             bool isCapture = capturedPiece != 0 || move.Flag == MoveFlag.EnPassant;
             bool isPromotion = (int)move.Flag >= 4;
 
-            // Don't consider quiet moves unless we're looking
-            // for checking moves
+            int gain = move.Flag == MoveFlag.EnPassant ? 100 : GetPieceValue(capturedPiece);
+
+            // 1. Quiet moves are only allowed while we still have checks to spend
             if (!inCheck && !isCapture && !isPromotion && checksRemaining <= 0)
-            {
                 continue;
-            }
+
+            // 2. Delta pruning: skip captures too small to matter
+            if (!inCheck && isCapture && !isPromotion
+                && endgameWeight < 0.9f
+                && standPat + gain + 200 < alpha)
+                continue;
 
             UndoMoveInfo oldBoard = new UndoMoveInfo(board);
             float evaluation;
@@ -808,7 +817,7 @@ internal class Engine_1_1
         } 
         else
         {
-            forwardMask = ulong.MaxValue >> 8 * (rankIndex + 1);
+            forwardMask = ulong.MaxValue >> 8 * (8 - rankIndex);
         }
 
         return tripleFileMask & forwardMask;
