@@ -47,4 +47,7 @@
 #*.rtf   diff=astextplain
 #*.RTF   diff=astextplain
 book.bin filter=lfs diff=lfs merge=lfs -text
+output/5secChessEngine.zip filter=lfs diff=lfs merge=lfs -text
+output/2secChessEngine.zip filter=lfs diff=lfs merge=lfs -text
+output/_2secChessEngine.zip filter=lfs diff=lfs merge=lfs -text
 *.zip filter=lfs diff=lfs merge=lfs -text
