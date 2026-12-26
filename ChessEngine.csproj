@@ -25,7 +25,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Folder Include="output\" />
+    <Folder Include="output\2secChessEngine\" />
+    <Folder Include="output\5secChessEngine\" />
+    <Folder Include="output\_2secChessEngine\" />
   </ItemGroup>
 
 </Project>

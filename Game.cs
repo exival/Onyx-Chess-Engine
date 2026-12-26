@@ -65,7 +65,7 @@ internal class Game
                 //Generate Black Computer Move
                 if (board.whiteTurn == false)
                 {
-                    Engine_1_1.DetailedMove detailedMove = Engine_1_1.ChooseComputerMove(board, 5_000); //Time in millisecond
+                    Engine_1_1.DetailedMove detailedMove = Engine_1_1.ChooseComputerMove(board, 0_200); //Time in millisecond
                     Move computerMove = detailedMove.move;
                     int checkedPosition = detailedMove.checkedPosition;
                     long timeTaken = detailedMove.timeTaken;
